@@ -1,0 +1,41 @@
+{
+  "_comment": "Third-party programs bundled in the MSI. fetch-deps.ps1 takes each file from the latest recordingz release (mirror + asset) and only then from upstream (url); the SHA-256 must match either way. Every release attaches these files, so a build never depends on upstream keeping old builds. update-deps.ps1 (weekly workflow) proposes newer versions in a pull request.",
+  "mirror": "https://github.com/drzdez/recordingz/releases/latest/download/",
+  "deps": {
+    "uv": {
+      "version": "0.12.9",
+      "files": [
+        {
+          "role": "bin",
+          "asset": "dep-uv-0.12.9-x86_64-pc-windows-msvc.zip",
+          "url": "https://github.com/astral-sh/uv/releases/download/0.12.9/uv-x86_64-pc-windows-msvc.zip",
+          "sha256": "ddbfcee1ac615a0499f6aa97b5ec8ebdf3ee4a7714a48055ec2ba0030e3cf810"
+        }
+      ]
+    },
+    "ffmpeg": {
+      "version": "n9.0.2-57-gd838f9f9ae",
+      "build": "autobuild-2026-11-12-15-40",
+      "files": [
+        {
+          "role": "bin",
+          "asset": "dep-ffmpeg-autobuild-2026-11-12-15-40-n9.0.2-57-gd838f9f9ae-win64-gpl-shared-9.0.zip",
+          "url": "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-12-15-40/ffmpeg-n9.0.2-57-gd838f9f9ae-win64-gpl-shared-9.0.zip",
+          "sha256": "87a17e366ceb90219e292128b4b23bcf9a929109639b23f5c45040848c87ced4"
+        },
+        {
+          "role": "source",
+          "asset": "dep-ffmpeg-source-d838f9f9aeb0e09b4d068e2af20a46a12640696f.tar.gz",
+          "url": "https://github.com/FFmpeg/FFmpeg/archive/d838f9f9aeb0e09b4d068e2af20a46a12640696f.tar.gz",
+          "sha256": "479396204090c378cc2d181fef5355a1da64c5903e29a7fda687960101e70df9"
+        },
+        {
+          "role": "build-scripts",
+          "asset": "dep-ffmpeg-build-scripts-c9fe5114060e507409f7ee07edfd82efaf25d767.tar.gz",
+          "url": "https://github.com/BtbN/FFmpeg-Builds/archive/c9fe5114060e507409f7ee07edfd82efaf25d767.tar.gz",
+          "sha256": "fb708487f587ffbf6c80c8d34fe0f96f7da8a1f88b8b6b5d1b27d91715fa2595"
+        }
+      ]
+    }
+  }
+}

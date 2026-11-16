@@ -132,6 +132,11 @@ powershell -File installer\build-msi.ps1     # -> installer\bin\x64\Release\en-U
 That builds the capture app alone; the whole suite is `installer\stage-suite.ps1 -Version <version>` and then
 `installer\build-msi.ps1 -Suite artifacts\suite`.
 
+The suite bundles two third-party programs, uv and ffmpeg, pinned with their SHA-256 in `installer\deps.json`.
+`installer\fetch-deps.ps1` (run by the staging) takes them from the latest recordingz release, which attaches them
+together with ffmpeg's source and build scripts, and only otherwise from upstream. Every Monday a workflow proposes
+newer versions in a pull request (`.github/workflows/deps-update.yml`); a release takes them only once it is merged.
+
 **Optional watchdog** that starts the app again should it crash or be quit (a second instance quits at once, so it
 does not matter that it runs every 5 minutes):
 
