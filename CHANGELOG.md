@@ -3,7 +3,7 @@
 Notes for each release, newest first, written by hand for the people using it. The heading format is fixed
 (`## <version> – <date>`); a test keeps an entry for the current version.
 
-## 2.0.13 – 2026-11-16
+## 2.0.13 – 2026-12-03
 
 - The bundled **uv and ffmpeg** (with ffmpeg's source and build scripts) are attached to every release, and each build
   takes them from the last release: a build deleted upstream no longer stops a release.
