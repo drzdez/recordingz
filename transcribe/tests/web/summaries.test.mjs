@@ -5,6 +5,9 @@ import { WEEKLY, openPage, server, waitFor } from "./page.mjs";
 
 const tabs = p => [...p.doc.querySelectorAll("#sumTabs .sumTab")].map(t => t.querySelector("span").textContent);
 const tab = (p, label) => [...p.doc.querySelectorAll("#sumTabs .sumTab")].find(t => t.querySelector("span").textContent === label);
+// the job's end enables Ukončit before the recording is loaded again, so for a moment the bar still shows the
+// "⏳ ve frontě" tab in place of the new summary: wait for the tabs themselves
+const hasTabs = (p, labels) => JSON.stringify(tabs(p)) === JSON.stringify(labels) && !p.$("quit").disabled;
 
 async function openSummaries(p) {
   await waitFor(() => p.doc.querySelector(".card"), "the speakers");
@@ -32,7 +35,8 @@ test("summaries: tabs by model, generate another, reorder by dragging, close = d
   p.change(p.$("sumModel"), "anthropic:claude-opus-5-5");
   p.$("sumGen").click(); p.$("sumGen").click();  // generating asks for a second click
   await waitFor(() => p.$("quit").disabled, "the job running");
-  await waitFor(() => tabs(p).length === 2 && !p.$("quit").disabled, "the new summary's tab");
+  await waitFor(() => hasTabs(p, ["test", "claude-opus-5-5"]) && p.$("status").textContent.includes("hotový"),
+                "the new summary's tab");
   assert.equal(p.$("status").textContent, "zápis claude-opus-5-5 hotový");
   assert.deepEqual(tabs(p), ["test", "claude-opus-5-5"]);
   assert.ok(tab(p, "claude-opus-5-5").classList.contains("active"), "the new one is shown");
@@ -65,11 +69,14 @@ test("summaries: the order of the tabs is stored for the recording", async t => 
   await waitFor(() => p.$("sumModel").options.length === 3, "the live lists");
   p.change(p.$("sumModel"), "anthropic:claude-opus-5-5");
   p.$("sumGen").click(); p.$("sumGen").click();  // generating asks for a second click
-  await waitFor(() => tabs(p).length === 2 && !p.$("quit").disabled, "a second summary");
+  await waitFor(() => hasTabs(p, ["test", "claude-opus-5-5"]) && p.$("status").textContent.includes("hotový"),
+                "a second summary");
   const drop = new p.window.Event("drop", { bubbles: true, cancelable: true });
   Object.defineProperty(drop, "dataTransfer", { value: { getData: () => tab(p, "claude-opus-5-5").dataset.file } });
   tab(p, "test").dispatchEvent(drop);
-  const saved = JSON.parse(p.window.localStorage.getItem(`recordingz.sumtabs.${WEEKLY}`));
+  const key = `recordingz.sumtabs.${WEEKLY}`;
+  await waitFor(() => p.window.localStorage.getItem(key), "the order stored");
+  const saved = JSON.parse(p.window.localStorage.getItem(key));
   assert.deepEqual(saved.order.map(f => f.split(".summary")[1]), [".claude-opus-5-5.md", ".md"], "the order is stored");
   p.doc.querySelector('#subtabs button[data-sub="speakers"]').click();
   p.doc.querySelector('#subtabs button[data-sub="summary"]').click();
