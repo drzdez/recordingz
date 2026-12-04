@@ -12,7 +12,9 @@ public class UpdaterTests
            {"name": "notes.txt", "size": 10, "browser_download_url": "https://github.com/drzdez/recordingz/releases/download/v2.0.0/notes.txt"},
            {"name": "recordingz-2.0.0-x64.msi", "size": 46362624,
             "digest": "sha256:D2899080D4B925278F65EB9E4166A115EF72C407F050AF47B1DFC550BCFA9556",
-            "browser_download_url": "https://github.com/drzdez/recordingz/releases/download/v2.0.0/recordingz-2.0.0-x64.msi"}
+            "browser_download_url": "https://github.com/drzdez/recordingz/releases/download/v2.0.0/recordingz-2.0.0-x64.msi"},
+           {"name": "recordingz-2.0.0-x64.msi.sig", "size": 400,
+            "browser_download_url": "https://github.com/drzdez/recordingz/releases/download/v2.0.0/recordingz-2.0.0-x64.msi.sig"}
          ]}
         """;
 
@@ -26,6 +28,19 @@ public class UpdaterTests
         Assert.Equal(46362624, rel.Size);
         Assert.Equal("d2899080d4b925278f65eb9e4166a115ef72c407f050af47b1dfc550bcfa9556", rel.Sha256);
         Assert.True(UpdateLogic.TrustedUrl(rel.MsiUrl));
+        Assert.Equal("https://github.com/drzdez/recordingz/releases/download/v2.0.0/recordingz-2.0.0-x64.msi.sig", rel.SigUrl);
+        Assert.Null(UpdateLogic.Parse(Latest.Replace("x64.msi.sig", "x64.msi.asc"))!.SigUrl);  // unsigned: refused on install
+    }
+
+    [Fact]
+    public void The_embedded_update_key_is_a_minisign_key() =>
+        Assert.Equal(8, Minisign.ParsePublicKey(UpdateLogic.PublicKey).KeyId.Length);
+
+    [Fact]
+    public async Task A_release_without_a_signature_is_refused_before_any_download()
+    {
+        var e = await Assert.ThrowsAsync<InvalidOperationException>(() => Updater.InstallAsync(Rel(1000)));
+        Assert.Contains("no signature", e.Message);
     }
 
     [Fact]
@@ -99,6 +114,8 @@ public class UpdaterTests
         return dir;
     }
 
+    private static readonly MinisignTests.TestKey Key = MinisignTests.TestKey.New();
+
     private static Release Rel(long size, string? sha = null) =>
         new("2.1.0", "recordingz-2.1.0-x64.msi",
             "https://github.com/drzdez/recordingz/releases/download/v2.1.0/recordingz-2.1.0-x64.msi", size, sha, "");
@@ -149,7 +166,7 @@ public class UpdaterTests
         {
             using var http = new HttpClient(new FakeGitHub(() => new StreamContent(new Stalled(new byte[100]))));
             var e = await Assert.ThrowsAsync<InvalidOperationException>(
-                () => Updater.DownloadAsync(http, Rel(1000), dir, TimeSpan.FromMilliseconds(300)));
+                () => Updater.DownloadAsync(http, Rel(1000), dir, TimeSpan.FromMilliseconds(300), "", Key.Parsed));
             Assert.Contains("stalled", e.Message);
             Assert.Empty(Directory.GetFiles(dir));
         }
@@ -168,18 +185,32 @@ public class UpdaterTests
             var body = new byte[1000];
             body[0] = 42;
             var sha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(body));
+            var sig = Key.Sign(body);
             using var http = new HttpClient(new FakeGitHub(() => new ByteArrayContent(body)));
 
             var e = await Assert.ThrowsAsync<InvalidOperationException>(
-                () => Updater.DownloadAsync(http, Rel(2000), dir, TimeSpan.FromSeconds(10)));
+                () => Updater.DownloadAsync(http, Rel(2000), dir, TimeSpan.FromSeconds(10), sig, Key.Parsed));
             Assert.Contains("2000", e.Message);
             Assert.Empty(Directory.GetFiles(dir));
 
             await Assert.ThrowsAsync<InvalidOperationException>(
-                () => Updater.DownloadAsync(http, Rel(1000, new string('0', 64)), dir, TimeSpan.FromSeconds(10)));
+                () => Updater.DownloadAsync(http, Rel(1000, new string('0', 64)), dir, TimeSpan.FromSeconds(10), sig, Key.Parsed));
             Assert.Empty(Directory.GetFiles(dir));
 
-            var path = await Updater.DownloadAsync(http, Rel(1000, sha), dir, TimeSpan.FromSeconds(10));
+            // right size and hash, but no valid signature by the suite's key: refused, nothing left
+            var other = MinisignTests.TestKey.New();
+            e = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => Updater.DownloadAsync(http, Rel(1000, sha), dir, TimeSpan.FromSeconds(10), other.Sign(body), Key.Parsed));
+            Assert.StartsWith("signature: signed with another key", e.Message);
+            Assert.Empty(Directory.GetFiles(dir));
+            var tampered = (byte[])body.Clone();
+            tampered[1] = 7;
+            e = await Assert.ThrowsAsync<InvalidOperationException>(
+                () => Updater.DownloadAsync(http, Rel(1000, sha), dir, TimeSpan.FromSeconds(10), Key.Sign(tampered), Key.Parsed));
+            Assert.StartsWith("signature: the signature does not match the file", e.Message);
+            Assert.Empty(Directory.GetFiles(dir));
+
+            var path = await Updater.DownloadAsync(http, Rel(1000, sha), dir, TimeSpan.FromSeconds(10), sig, Key.Parsed);
             Assert.Equal(Path.Combine(dir, "recordingz-2.1.0-x64.msi"), path);
             Assert.Equal([path], Directory.GetFiles(dir));
             Assert.Equal(body, File.ReadAllBytes(path));

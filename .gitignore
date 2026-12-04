@@ -24,7 +24,8 @@ node_modules/
 /review/src-tauri/target/
 /review/src-tauri/gen/
 
-# secrets & local
+# secrets & local (.signing: the update signing key, docs/install.md)
+.signing/
 .env
 *.log
 *.swp

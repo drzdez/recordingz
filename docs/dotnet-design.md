@@ -13,7 +13,7 @@ part processes recordings from the .NET version unchanged.
   bridges such as pywin32/pycaw.
 - **Stability**: the UI (WinForms, tray icon) without Tcl/Tk; window capture runs in a separate process as in the
   prototype, so its crash cannot bring the audio recording down.
-- Installation as a per-user MSI (`installer/`); `winget install` may come later.
+- Installation as a per-machine MSI and the same in an NSIS setup.exe (`installer/`; per user up to 2.0.13); `winget install` may come later.
 
 ## Overview
 

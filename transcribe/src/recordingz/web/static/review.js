@@ -12,7 +12,7 @@
  * @typedef {{source:string,subject:string,organizer:string,start:string,end:string,match:string,status:string,candidates:Candidate[]}} Calendar
  * @typedef {{title:string,title_source:string,calendar:Calendar|null,participants:{name:string,source:string}[],outlook_enabled:boolean,start:string}} Meeting
  * @typedef {{person:string,labels:string[],name:string}} SamePerson
- * @typedef {{stem:string,title:string,start:string,duration_s:number,source:string,transcribed:boolean,language:string|null,speaker_sources:string[],has_summary:boolean,has_mix:boolean,speakers:Speaker[],known_names:string[],people:Person[],display_default:string,meeting?:Meeting,same_person?:SamePerson[],can_unmerge?:boolean,edited?:string|null,export_folder?:string,minutes_auto?:boolean,dir?:string,md_viewer?:string,minutes_problem?:string,minutes_pull?:string,timings?:any[],voices_missing?:boolean,voices_mixed?:string[],recorded?:{source:string,call_app?:string|null,duration_s?:number|null,audio_bytes:number,video_bytes:number},failure?:{job:string,text:string,at:string,hint?:{key?:boolean,text?:string}}|null,cloud?:{ok:boolean,missing:string,provider:string,model:string},transcribed_with?:{provider:string,model:string,languages:string[],unaligned?:boolean}}} Review
+ * @typedef {{stem:string,title:string,start:string,duration_s:number,source:string,transcribed:boolean,language:string|null,speaker_sources:string[],has_summary:boolean,has_mix:boolean,speakers:Speaker[],known_names:string[],people:Person[],display_default:string,meeting?:Meeting,same_person?:SamePerson[],can_unmerge?:boolean,edited?:string|null,export_folder?:string,minutes_auto?:boolean,dir?:string,md_viewer?:string,minutes_problem?:string,minutes_pull?:string,timings?:any[],voices_missing?:boolean,voices_mixed?:string[],recorded?:{source:string,call_app?:string|null,duration_s?:number|null,audio_bytes:number,video_bytes:number},failure?:{job:string,text:string,at:string,minutes?:boolean,hint?:{key?:boolean,credit?:boolean,text?:string}}|null,cloud?:{ok:boolean,missing:string,provider:string,model:string},transcribed_with?:{provider:string,model:string,languages:string[],unaligned?:boolean}}} Review
  * @typedef {{stem:string,title:string,start:string,transcribed:boolean,unresolved:number|null,summary?:boolean,unaligned?:boolean,edited?:string|null}} RecordingRow
  */
 
@@ -710,6 +710,17 @@ function renderFailBanner() {
     const keys = document.createElement("button"); keys.type = "button"; keys.textContent = "Otevřít Nastavení";
     keys.onclick = () => $("settingsBtn").click();
     row.appendChild(keys);
+  }
+  if (f.minutes) {  // the transcript is there, only the minutes failed: write them again, with a model of your choice
+    const again = document.createElement("button"); again.type = "button"; again.textContent = "Přegenerovat zápis…";
+    again.title = "Vybrat model (třeba jiný než ten, který selhal) a vygenerovat zápis znovu; přepis zůstane";
+    again.onclick = () => openMinutesPick(again);
+    row.appendChild(again);
+  } else if (String(f.job || "").startsWith("process")) {
+    const again = document.createElement("button"); again.type = "button"; again.textContent = "Zkusit znovu";
+    again.title = "Spustit stejné zpracování znovu (podle nastavení)";
+    again.onclick = () => startProcess(stem, again, f.job.includes("--force") ? { force: true } : {});
+    row.appendChild(again);
   }
   const hide = document.createElement("button"); hide.type = "button"; hide.textContent = "Skrýt";
   hide.title = "Zpráva zmizí i sama, až zpracování proběhne";

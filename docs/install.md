@@ -9,15 +9,17 @@ recordingz is two applications that share one recordings folder and one configur
 
 ## The suite installer (Windows) – the usual way
 
-One per-user MSI installs everything, without admin rights: download `recordingz-<version>-x64.msi` from
-[the releases](https://github.com/drzdez/recordingz/releases/latest) and run it. It is not code-signed yet, so
-Windows SmartScreen may warn the first time ("More info" → "Run anyway").
+One installer puts everything on the PC for all its users: download `recordingz-<version>-x64.msi` (or the same in
+`recordingz-<version>-x64-setup.exe`) from [the releases](https://github.com/drzdez/recordingz/releases/latest) and
+run it. It needs **admin rights**: Windows asks (UAC) at the install and at every update, so it cannot be installed
+on a PC where you are not an administrator. It is not code-signed yet, so Windows SmartScreen may warn the first time
+("More info" → "Run anyway").
 
-What it installs into `%LOCALAPPDATA%\Programs\recordingz`:
+What it installs into `C:\Program Files\recordingz`:
 
 | part | what it is |
 |---|---|
-| `recordingz-capture.exe` | the recording app in the tray, started at login (Startup shortcut) |
+| `recordingz-capture.exe` | the recording app in the tray, started at login of every user (Startup shortcut for all users) |
 | `recordingz-review.exe` | the window with the transcripts (Start menu: *recordingz - prepisy*; the tray icon opens it too) |
 | `uv.exe`, `transcribe\` | the transcribe part with its exact package lock, from which the window builds the Python environment |
 | `ffmpeg\` | ffmpeg and ffprobe (GPL, a separate program; `SOURCE.txt` says where its sources are) |
@@ -40,11 +42,20 @@ Keys go into the Windows Credential Manager, never into files. The wizard opens 
 (about 3 GB, once). Ollama itself is a separate program from [ollama.com](https://ollama.com) (the wizard says when
 it is missing).
 
+Each user of the PC has their own recordings folder, configuration, keys and Python environment (the window prepares
+it on their first start); the programs are shared.
+
 **Updates:** the tray app looks for a new release once a day and offers it (*Install version …*); to check now, use
-*Check for updates* in its menu or **Nápověda ▾ → Zkontrolovat aktualizace** in the window. The update replaces
+*Check for updates* in its menu or **Nápověda ▾ → Zkontrolovat aktualizace** in the window. It installs only an MSI
+with a valid signature by the suite's update key (below), and Windows asks for admin rights. The update replaces
 the programs; the next start of the window brings the environment up to date (only what changed is downloaded).
 Uninstalling (Settings → Apps) removes the programs; the environment, the downloaded models and your recordings stay
 (delete `%LOCALAPPDATA%\recordingz` by hand to remove the environment).
+
+**From 2.0.13 and older** (installed per user into `%LOCALAPPDATA%\Programs\recordingz`, without admin rights): the
+update to 2.0.14 installs the new version for all users (with the UAC question) and its first start removes the old
+per-user install of that user; recordings, configuration, keys and the environment stay. Another Windows user with
+their own old install gets the same at their next sign-in.
 
 The rest of this page is the manual setup from the sources, for development. The steps below are for one PC with
 Windows 11 and an NVIDIA graphics card.
@@ -103,9 +114,9 @@ copy it there. Details: `review/README.md`.
 
 ## 3. Recording (the capture app)
 
-**From the MSI (recommended):** the suite MSI above. It needs no admin rights: it installs the capture app for
-the current user into `%LOCALAPPDATA%\Programs\recordingz` (a single self-contained exe, no .NET runtime
-needed), adds a Start menu shortcut and a shortcut in the Startup folder (autostart at login), and starts the app.
+**From the MSI (recommended):** the suite MSI above. It needs admin rights: it installs the capture app for all
+users into `C:\Program Files\recordingz` (a single self-contained exe, no .NET runtime needed), adds a Start menu
+shortcut and a shortcut in the Startup folder of all users (autostart at login), and starts the app.
 Its one question is the recordings folder, prefilled with `%USERPROFILE%\meetings` – click Next to keep it. The choice
 goes into `[recordings] out_dir` of the shared configuration, so the transcribe part uses the same folder.
 
@@ -116,8 +127,10 @@ the review page; **Settings…** opens its Nastavení.
 one, a balloon offers it and the tray menu gets **Install version X…**; **Check for updates** asks right away, and so
 does **Nápověda ▾ → Zkontrolovat aktualizace** on the review page (the page asks the tray app, which must be running,
 and offers **Nainstalovat X** in O aplikaci). After a
-confirmation the app downloads the MSI, checks its size and SHA-256 against the release, and runs it: the installer
-quits the app and starts the new version. Never during a recording – the offer comes after it. A declined version gets
+confirmation the app downloads the MSI, checks its size and SHA-256 against the release and its minisign signature
+(`<msi>.sig`) against the update key built into the app, and runs it: Windows asks for admin rights, the installer
+quits the app (of every signed-in user) and starts the new version. A release without a valid signature is refused
+and the reason logged. Never during a recording – the offer comes after it. A declined version gets
 no more balloons, only the menu item. Running a newer MSI by hand works the same way; during a recording the app
 refuses and the installer stops with a message. Uninstall in Settings → Apps (recordings and configuration stay).
 
@@ -137,11 +150,20 @@ The suite bundles two third-party programs, uv and ffmpeg, pinned with their SHA
 together with ffmpeg's source and build scripts, and only otherwise from upstream. Every Monday a workflow proposes
 newer versions in a pull request (`.github/workflows/deps-update.yml`); a release takes them only once it is merged.
 
+**Signing updates.** Every release signs the MSI and the setup.exe with the suite's minisign key (`.sig` next to
+each; `tauri signer sign` in `.github/workflows/build.yml`), and the app installs an update only with a valid
+signature by the public key in `App/Updater.cs` (`UpdateLogic.PublicKey`). The key pair lives in
+`.signing\recordingz-updater.key` and `.key.pub` at the repository root (ignored by git, backed up encrypted with the
+other `.signing` folders); its password only in Bitwarden (item *recordingz updater minisign*); copies for the
+workflow in the repository secrets `TAURI_SIGNING_PRIVATE_KEY` (the key file's content) and
+`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. A release fails without them. Losing the key or its password ends the updates of
+the installed apps: a new key needs a release installed by hand.
+
 **Optional watchdog** that starts the app again should it crash or be quit (a second instance quits at once, so it
 does not matter that it runs every 5 minutes):
 
 ```
-schtasks /Create /TN recordingz /SC MINUTE /MO 5 /F /TR "\"%LOCALAPPDATA%\Programs\recordingz\recordingz-capture.exe\""
+schtasks /Create /TN recordingz /SC MINUTE /MO 5 /F /TR "\"%ProgramFiles%\recordingz\recordingz-capture.exe\""
 ```
 
 **Microphones:** for on-site meetings enable the laptop's microphone array (Nastavení → Nahrávání → "Otevřít nastavení

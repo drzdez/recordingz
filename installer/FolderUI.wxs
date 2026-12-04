@@ -2,7 +2,7 @@
 <!--
   The installer's dialogs: Welcome -> recordings folder -> Ready -> progress -> Finish. WixUI_InstallDir without the
   license page, and its folder page asks for the recordings folder (OUTDIR) instead of the program folder, which is
-  fixed (per-user, %LOCALAPPDATA%\Programs). Prefilled, so a user just clicks Next. An upgrade skips the folder page.
+  fixed (per-machine, Program Files). Prefilled, so a user just clicks Next. An upgrade skips the folder page.
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Fragment>

@@ -28,7 +28,7 @@ public sealed class TrayApp : ApplicationContext, INotifier
     private readonly MonitorLoop _loop;
     private readonly SettingsServer _settings;
     private readonly ConfigWatcher _watcher;  // edits from the review page's settings apply without a restart
-    private readonly FileSystemWatcher? _quitRequest;  // the installer asks to quit before replacing the files
+    private readonly FileSystemWatcher? _quitRequest, _quitShared;  // the installer asks to quit before replacing the files
     private readonly FileSystemWatcher? _updateRequest;  // the review page: Nápověda → O aplikaci → check / install
     private bool _quitting;
     private readonly Updater _updater;
@@ -54,6 +54,7 @@ public sealed class TrayApp : ApplicationContext, INotifier
         _settings = new SettingsServer(cfg, () => _loop.Recording);
         _watcher = new ConfigWatcher(cfg);
         _quitRequest = QuitRequest.Watch(AppContext.BaseDirectory, () => OnUi(OnQuitRequest));
+        _quitShared = QuitRequest.Watch(QuitRequest.SharedDir, () => OnUi(OnQuitRequest), shared: true);
 
         _status = new ToolStripMenuItem("Idle — waiting for a call") { Enabled = false };
         _manual = new ToolStripMenuItem("Record now (manual)", null, (_, _) => _loop.StartManual());
@@ -433,8 +434,9 @@ public sealed class TrayApp : ApplicationContext, INotifier
                 UpdateRequest.WriteState("available", rel.Version, "Právě se nahrává – novou verzi nainstalujte po schůzce.");
                 return;
             }
-            Notify($"Stahuji recordingz {rel.Version}…");
-            UpdateRequest.WriteState("installing", rel.Version, $"Stahuji a instaluji {rel.Version}; aplikace se pak sama znovu spustí.");
+            Notify($"Stahuji recordingz {rel.Version}… Instalace si pak vyžádá oprávnění správce (Windows se zeptá).");
+            UpdateRequest.WriteState("installing", rel.Version,
+                $"Stahuji a instaluji {rel.Version}; Windows se zeptá na oprávnění správce, aplikace se pak sama znovu spustí.");
             try
             {
                 await Updater.InstallAsync(rel);
@@ -511,6 +513,7 @@ public sealed class TrayApp : ApplicationContext, INotifier
             _icon.Dispose();
             _watcher.Dispose();
             _quitRequest?.Dispose();
+            _quitShared?.Dispose();
             _updateRequest?.Dispose();
             _updater.Dispose();
             _settings.Dispose();

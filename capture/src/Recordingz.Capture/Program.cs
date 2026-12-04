@@ -41,6 +41,9 @@ static class Program
         if (args.Length == 3 && args[0] == ScreenCaptureProcess.ChildArg)
             return ScreenCaptureProcess.RunChild(args[1], args[2]);
 
+        // the per-user install up to 2.0.13 goes first: its app may hold the mutex (App/PerUserInstall.cs)
+        PerUserInstall.RemoveOld();
+
         using var mutex = new Mutex(false, MutexName, out bool createdNew);
         if (!createdNew)
         {

@@ -1,5 +1,7 @@
 # Tests and the suite MSI on every push to main and every pull request; a tag v<version> also publishes a GitHub
-# Release with the MSI (the installed app finds it there and offers the update). The tag must match <Version> in
+# Release with the MSI and the same MSI in an NSIS -setup.exe, both per machine and each with a minisign signature
+# (.sig, the update key from the secrets): the installed app finds the MSI there, checks the signature and offers the
+# update. The tag must match <Version> in
 # capture/src/Recordingz.Capture/Recordingz.Capture.csproj (tests/test_version.py keeps the other parts equal).
 #
 # The MSI is the whole suite (installer/stage-suite.ps1): the recording app, the review window, uv and the Python
@@ -86,13 +88,40 @@ jobs:
           $suite = ./installer/stage-suite.ps1 -Version $version `
               -ReviewExe review/src-tauri/target/release/recordingz-review.exe | Select-Object -Last 1
           $msi = ./installer/build-msi.ps1 -Suite $suite | Select-Object -Last 1
+          # the same MSI inside an NSIS setup (installer/setup.nsi)
+          $nsis = (Get-Command makensis -ErrorAction SilentlyContinue) -or (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")
+          if (-not $nsis) { choco install nsis -y --no-progress | Out-Null }
+          $setup = ./installer/build-setup.ps1 -Msi $msi | Select-Object -Last 1
           "path=$msi" >> $env:GITHUB_OUTPUT
+          "setup=$setup" >> $env:GITHUB_OUTPUT
           "version=$version" >> $env:GITHUB_OUTPUT
+
+      # installs per machine and uninstalls again on the clean runner: the files, the shared quit-request folder
+      # (Users may write there), and nothing left after uninstall
+      - name: Install and uninstall the MSI
+        run: |
+          $msi = "${{ steps.msi.outputs.path }}"
+          $p = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn LAUNCHAPP=0 /l*v install.log" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content install.log -Tail 60; throw "install failed: $($p.ExitCode)" }
+          $dir = Join-Path $env:ProgramFiles "recordingz"
+          foreach ($f in "recordingz-capture.exe", "recordingz-review.exe", "uv.exe", "ffmpeg\ffmpeg.exe", "transcribe\uv.lock") {
+            if (-not (Test-Path (Join-Path $dir $f))) { throw "$f is not installed in $dir" }
+          }
+          $shared = Join-Path $env:ProgramData "recordingz"
+          $acl = (Get-Acl $shared).Sddl
+          if ($acl -notmatch '\(A;OICI;0x1301bf;;;BU\)') { throw "users cannot write to $shared ($acl)" }
+          $ver = (Get-Item (Join-Path $dir "recordingz-capture.exe")).VersionInfo.ProductVersion
+          if ($ver -notlike "${{ steps.msi.outputs.version }}*") { throw "installed version $ver" }
+          $p = Start-Process msiexec.exe -ArgumentList "/x `"$msi`" /qn /l*v uninstall.log" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content uninstall.log -Tail 60; throw "uninstall failed: $($p.ExitCode)" }
+          if (Test-Path (Join-Path $dir "recordingz-capture.exe")) { throw "the program is still there after uninstall" }
 
       - uses: actions/upload-artifact@v4
         with:
           name: recordingz-${{ steps.msi.outputs.version }}-msi
-          path: ${{ steps.msi.outputs.path }}
+          path: |
+            ${{ steps.msi.outputs.path }}
+            ${{ steps.msi.outputs.setup }}
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v4
@@ -122,6 +151,19 @@ jobs:
           name: recordingz-deps
           path: deps
 
+      # The installed app runs an update only with a valid minisign signature by the suite's key (App/Updater.cs,
+      # App/Minisign.cs). The key lives in .signing\ (not in the repository) and, for this step, in the secrets.
+      - name: Sign the installers
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if (-not $env:TAURI_SIGNING_PRIVATE_KEY) { throw "the secret TAURI_SIGNING_PRIVATE_KEY is not set: no update can be signed" }
+          foreach ($f in Get-ChildItem msi -Recurse -Include "recordingz-*-x64.msi", "recordingz-*-x64-setup.exe") {
+            npx --yes @tauri-apps/cli@2.12.0 signer sign $f.FullName
+            if ($LASTEXITCODE -ne 0 -or -not (Test-Path "$($f.FullName).sig")) { throw "signing $($f.Name) failed" }
+          }
+
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -139,4 +181,7 @@ jobs:
           $deps = Get-Content installer/deps.json -Raw -Encoding utf8 | ConvertFrom-Json
           $files = foreach ($d in $deps.deps.PSObject.Properties) { foreach ($f in $d.Value.files) { Join-Path deps $f.asset } }
           foreach ($f in $files) { if (-not (Test-Path $f)) { throw "$f is missing from the build's deps" } }
-          gh release create $tag $msi.FullName @files --title "recordingz $tag" --notes $notes
+          $setup = Get-ChildItem msi -Recurse -Filter "recordingz-$version-x64-setup.exe" | Select-Object -First 1
+          if (-not $setup) { throw "the setup.exe is missing" }
+          gh release create $tag $msi.FullName "$($msi.FullName).sig" $setup.FullName "$($setup.FullName).sig" @files `
+              --title "recordingz $tag" --notes $notes

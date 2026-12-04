@@ -3,6 +3,16 @@
 Notes for each release, newest first, written by hand for the people using it. The heading format is fixed
 (`## <version> – <date>`); a test keeps an entry for the current version.
 
+## 2.0.14 – 2026-12-03
+
+- **Installed for all users of the PC** (Program Files) from an MSI or the same in a setup.exe; installing and
+  updating ask for admin rights (Windows asks). The update from 2.0.13 or older removes the old install for one user
+  on the first start; recordings, settings, keys and the Python environment stay.
+- **Updates are signed:** the app installs a new version only with a valid signature by the suite's key.
+- A failed processing can be **run again from its message** (Zkusit znovu); when only the minutes failed, the
+  message offers **Přegenerovat zápis…** with a model of your choice, and says when a cloud service has no credit
+  left (the key is fine).
+
 ## 2.0.13 – 2026-12-03
 
 - The bundled **uv and ffmpeg** (with ffmpeg's source and build scripts) are attached to every release, and each build

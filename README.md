@@ -20,10 +20,10 @@ The parts talk only through the recordings folder (one folder per recording with
 
 ## Install
 
-The MSI on [the releases page](https://github.com/drzdez/recordingz/releases/latest) is the whole suite for Windows:
-the capture app, the review window and the transcribe part, uv and ffmpeg, per user and without admin rights. The
-window prepares the Python environment on its first start and then runs a setup wizard. The capture app looks for a
-new release once a day and offers it. Details, and the manual setup from the sources:
+The MSI (or the same in a setup.exe) on [the releases page](https://github.com/drzdez/recordingz/releases/latest) is
+the whole suite for Windows: the capture app, the review window and the transcribe part, uv and ffmpeg, for all users
+of the PC (admin rights needed). The window prepares the Python environment on its first start and then runs a setup
+wizard. The capture app looks for a new release once a day and offers it; it installs only a signed one. Details, and the manual setup from the sources:
 [docs/install.md](docs/install.md).
 
 ## How it is used
@@ -95,7 +95,7 @@ read from the environment or the Windows Credential Manager, where the settings 
 | [`capture/`](capture/README.md) | the capture app: .NET 10, WinForms tray, NAudio (WASAPI), xUnit tests; [PARITY.md](capture/PARITY.md) is the (historical) review of the port from the earlier Python prototype |
 | [`transcribe/`](transcribe/README.md) | the transcribe part: Python 3.12 package `recordingz` (uv), the review page (`src/recordingz/web/`), pytest + jsdom page tests, `lab/` experiments, launcher `bin\recordingz.cmd` |
 | [`review/`](review/README.md) | the review window: Tauri (Rust), a thin shell around the review page |
-| `installer/` | the WiX 6 per-user MSI: `build-msi.ps1`, `stage-suite.ps1` |
+| `installer/` | the WiX 6 per-machine MSI and its NSIS setup.exe: `build-msi.ps1`, `build-setup.ps1`, `stage-suite.ps1` |
 | [`docs/`](docs) | user guide, installation, privacy, the recording format, design notes |
 | `.github/workflows/build.yml` | CI: all tests and the suite MSI; a tag `v<version>` publishes a release |
 | [`CHANGELOG.md`](CHANGELOG.md) | changes per release |

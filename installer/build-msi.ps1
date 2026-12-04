@@ -1,4 +1,4 @@
-# Builds the per-user MSI of recordingz: a self-contained single-file publish, then the WiX project.
+# Builds the per-machine MSI of recordingz: a self-contained single-file publish, then the WiX project.
 # Output: installer\bin\x64\Release\en-US\recordingz-<version>-x64.msi (the path is printed).
 # The version is <Version> from the app's .csproj; the GitHub workflow runs the same script.
 # -Suite <folder from stage-suite.ps1>: the whole suite (review window, uv, the transcription project) in the MSI.

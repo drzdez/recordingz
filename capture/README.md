@@ -44,9 +44,11 @@ powershell -File installer\build-msi.ps1   # from the repo root -> installer\bin
 ```
 
 The script publishes a self-contained single-file exe (`artifacts\publish`, no .NET runtime needed on the target)
-and builds the WiX 6 project in `installer\`: a **per-user** MSI (no admin rights) into
-`%LOCALAPPDATA%\Programs\recordingz`, with a Start menu shortcut and a Startup shortcut (autostart). A newer
-MSI upgrades an older one in place. This is the capture app alone; `-Suite` builds the whole suite (see the
+and builds the WiX 6 project in `installer\`: a **per-machine** MSI (admin rights, UAC) into
+`C:\Program Files\recordingz`, with a Start menu shortcut and a Startup shortcut (autostart) for all users. A newer
+MSI upgrades an older one in place; the per-user MSI up to 2.0.13 cannot be upgraded by it, so the app removes such
+an old install of its user on its first start (`App/PerUserInstall.cs`). `installer\build-setup.ps1 -Msi <msi>` wraps
+the MSI in `recordingz-<version>-x64-setup.exe` (NSIS, `installer\setup.nsi`: it runs the MSI). This is the capture app alone; `-Suite` builds the whole suite (see the
 [repository README](../README.md#build-and-test)).
 
 The installer has one question, the **recordings folder** (`FolderUI.wxs`), prefilled so a user just clicks Next: the
@@ -54,8 +56,9 @@ folder the app last used, else `%USERPROFILE%\meetings` (in the profile, writabl
 default without any config). The choice goes to `HKCU\Software\recordingz\capture\OutDir`; the app writes it once into
 `[recordings] out_dir` of the shared TOML (`Config/InstallerFolder.cs`), after that the TOML wins (Nastavení). An
 upgrade skips the question and keeps the folder. `msiexec /i … /qn OUTDIR=E:\rec` sets it silently. If the folder
-cannot be created (a missing drive), the app records into the default and logs why. Before replacing the files it asks a running app to quit by dropping
-`quit.request` next to the exe (`App/QuitRequest.cs`) and waits up to 90 s; the app refuses during a recording and the
+cannot be created (a missing drive), the app records into the default and logs why. Before replacing the files it asks the running apps to quit by dropping
+`quit.request` into `%ProgramData%\recordingz` (writable by all users, so the app of every signed-in user sees it;
+`App/QuitRequest.cs`) and waits up to 90 s; the app refuses during a recording and the
 install stops with a message. After the install it starts the app again (`msiexec /i … LAUNCHAPP=0` skips that).
 
 **Updates** (`App/Updater.cs`): at start (after a minute) and then once a day, unless `[capture] update_check = false`,

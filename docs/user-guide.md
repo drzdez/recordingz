@@ -34,7 +34,7 @@ Worth knowing about these choices:
 
 **The `recordingz` command** used in this guide: in the installed suite it is
 `%LOCALAPPDATA%\recordingz\env\Scripts\recordingz.exe` (add that folder to PATH, and point `RECORDINGZ_FFMPEG_DIR` at
-`%LOCALAPPDATA%\Programs\recordingz\ffmpeg` so it finds the bundled ffmpeg); in a source checkout it is the launcher
+`%ProgramFiles%\recordingz\ffmpeg` so it finds the bundled ffmpeg); in a source checkout it is the launcher
 `transcribe\bin\recordingz.cmd`. Check: `recordingz config` must show `ffmpeg: ok` and the right `out_dir`.
 
 The first transcription downloads the models (~5 GB: whisper large-v3, alignment for the language, pyannote, OCR),

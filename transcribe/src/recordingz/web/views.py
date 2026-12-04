@@ -394,10 +394,31 @@ FAILURE_TEXT_MAX = 600
 _KEY_REFUSED = re.compile(r"\b([A-Z][A-Za-z]+) 401\b|invalid[ _]api[ _]key|authentication_error|unauthorized",
                           re.IGNORECASE)
 _VENDOR_SECRET = {"ElevenLabs": "elevenlabs", "OpenAI": "openai", "Anthropic": "anthropic", "Claude": "anthropic"}
+_NO_CREDIT = re.compile(r"credit balance is too low|insufficient_quota|exceeded your current quota|quota_exceeded|"
+                        r"payment required|\b402\b", re.IGNORECASE)
+_VENDOR_NAMED = re.compile(r"\b(Anthropic|OpenAI|ElevenLabs)\b")
+MINUTES_JOBS = ("summary", "summarize-as")
+_MINUTES_PART = "část se nepodařila – zápis se nepodařil"  # jobs.py: a processing whose only failed part is the minutes
+
+
+def minutes_only(failure: dict) -> bool:
+    """The failure is about the minutes alone: a minutes job, or a processing whose transcript went through and only
+    its minutes failed. Writing the minutes again is what fixes it, not the whole processing."""
+    return failure.get("job") in MINUTES_JOBS or str(failure.get("text", "")).startswith(_MINUTES_PART)
 
 
 def failure_hint(text: str) -> dict:
-    """What the user can do about a failure, when the text says it: a cloud service refused its API key."""
+    """What the user can do about a failure, when the text says it: a cloud service refused its API key, or its
+    account has no credit left (the key is fine; top it up, or write with another model)."""
+    if _NO_CREDIT.search(text):
+        named = _VENDOR_NAMED.search(text)
+        vendor = named.group(1) if named else "Služba"
+        text = (f"{vendor} nemá na účtu kredit (klíč API je v pořádku). Dobijte kredit u poskytovatele, nebo "
+                f"zvolte jiný model, třeba lokální Ollamu, a spusťte to znovu.")
+        if vendor == "Anthropic":  # the subscription's usage credits (claude.ai, Claude Code) do not pay for the API
+            text += (" Kredit API se kupuje v Claude Console (platform.claude.com → Billing) pro organizaci, ke které "
+                     "klíč patří; kredity předplatného Claude na API nejdou.")
+        return {"credit": True, "text": text}
     m = _KEY_REFUSED.search(text)
     if not m:
         return {}
@@ -421,13 +442,15 @@ def write_failure(rec: Recording, job: str, text: str) -> None:
 
 def clear_failure(rec: Recording, job: str | None = None) -> None:
     """A job succeeded (or the user hid the message): the failure goes. With `job`, only a failure of that job, or
-    any when it is the whole processing (it redoes everything after it)."""
+    any when it is the whole processing (it redoes everything after it). New minutes also clear a processing's
+    failure that was only about its minutes."""
     path = rec.file(FAILURE_SUFFIX)
     if not path.exists():
         return
     if job and job != "process":
         try:
-            if json.loads(path.read_text(encoding="utf-8")).get("job") != job:
+            old = json.loads(path.read_text(encoding="utf-8"))
+            if old.get("job") != job and not (job in MINUTES_JOBS and minutes_only(old)):
                 return
         except (OSError, ValueError):
             pass
@@ -442,7 +465,7 @@ def read_failure(rec: Recording) -> dict | None:
         return None
     if not isinstance(data, dict) or not data.get("text"):
         return None
-    return {**data, "hint": failure_hint(data["text"])}
+    return {**data, "hint": failure_hint(data["text"]), "minutes": minutes_only(data)}
 
 
 def summary_info(path: Path, main: bool, edited: str | None = None) -> dict:

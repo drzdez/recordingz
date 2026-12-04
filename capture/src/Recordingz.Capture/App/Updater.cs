@@ -8,14 +8,19 @@ using Recordingz.Capture.Core;
 
 namespace Recordingz.Capture.App;
 
-/// <summary>A release on GitHub with its MSI.</summary>
-public sealed record Release(string Version, string MsiName, string MsiUrl, long Size, string? Sha256, string PageUrl);
+/// <summary>A release on GitHub with its MSI and the MSI's minisign signature (null when the release has none).</summary>
+public sealed record Release(string Version, string MsiName, string MsiUrl, long Size, string? Sha256, string PageUrl,
+                             string? SigUrl = null);
 
 /// <summary>The pure part of the update check: parsing the release, comparing versions, when to check.</summary>
 public static class UpdateLogic
 {
     public const string LatestUrl = "https://api.github.com/repos/drzdez/recordingz/releases/latest";
     public static readonly TimeSpan Interval = TimeSpan.FromDays(1);
+
+    /// <summary>The suite's update key (public half of .signing\recordingz-updater.key, see docs/install.md): an MSI
+    /// is installed only with a valid signature by it (&lt;msi&gt;.sig, made by the release workflow).</summary>
+    public const string PublicKey = "RWQ85mSEZ6ouwPspPwjm7qoEfEPnIbkDUMJrURKtHtl27uYwPv6R28nQ";  // minisign key ID C02EAA678464E63C
 
     /// <summary>The latest release from the GitHub API answer; null without an x64 MSI (or for a draft or
     /// pre-release, which /latest never returns anyway).</summary>
@@ -30,6 +35,9 @@ public static class UpdateLogic
             return null;
         if (!root.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array)
             return null;
+        string? SigOf(string msi) => assets.EnumerateArray()
+            .Where(a => string.Equals(Str(a, "name"), msi + ".sig", StringComparison.OrdinalIgnoreCase))
+            .Select(a => Str(a, "browser_download_url")).FirstOrDefault(u => u is not null);
         foreach (var a in assets.EnumerateArray())
         {
             var name = Str(a, "name") ?? "";
@@ -40,7 +48,7 @@ public static class UpdateLogic
             var sha = digest is not null && digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase)
                 ? digest[7..].ToLowerInvariant() : null;
             var size = a.TryGetProperty("size", out var s) && s.TryGetInt64(out var n) ? n : 0;
-            return new Release(tag.TrimStart('v', 'V'), name, url, size, sha, Str(root, "html_url") ?? "");
+            return new Release(tag.TrimStart('v', 'V'), name, url, size, sha, Str(root, "html_url") ?? "", SigOf(name));
         }
         return null;
     }
@@ -83,8 +91,8 @@ public static class UpdateLogic
 
 /// <summary>
 /// Looks for a newer suite (drzdez/recordingz) on GitHub Releases at start and then once a day ([capture] update_check),
-/// and installs it on request: downloads the MSI into %TEMP%, checks its size and SHA-256, and runs
-/// <c>msiexec /passive</c>. The MSI asks this app to quit (quit.request) and starts the new version afterwards.
+/// and installs it on request: downloads the MSI into %TEMP%, checks its size, SHA-256 and minisign signature
+/// (UpdateLogic.PublicKey; a release without a valid signature is refused), and runs <c>msiexec /passive</c>. The MSI asks this app to quit (quit.request) and starts the new version afterwards.
 /// The last check and a version the user said no to are kept in HKCU\Software\recordingz\capture.
 /// </summary>
 public sealed class Updater : IDisposable
@@ -164,18 +172,36 @@ public sealed class Updater : IDisposable
     {
         if (!UpdateLogic.TrustedUrl(rel.MsiUrl))
             throw new InvalidOperationException($"unexpected download address {rel.MsiUrl}");
+        if (rel.SigUrl is null || !UpdateLogic.TrustedUrl(rel.SigUrl))
+        {
+            Log.Warn($"update {rel.Version} refused: the release has no signature ({rel.MsiName}.sig)");
+            throw new InvalidOperationException("the release has no signature – the update is refused");
+        }
+        var signature = await Http.GetStringAsync(rel.SigUrl);
         Log.Info($"downloading {rel.MsiUrl}");
-        var path = await DownloadAsync(Http, rel, Path.GetTempPath(), DownloadStall);
+        string path;
+        try
+        {
+            path = await DownloadAsync(Http, rel, Path.GetTempPath(), DownloadStall, signature,
+                                       Minisign.ParsePublicKey(UpdateLogic.PublicKey));
+        }
+        catch (InvalidOperationException e) when (e.Message.StartsWith("signature:", StringComparison.Ordinal))
+        {
+            Log.Warn($"update {rel.Version} refused: {e.Message}");
+            throw;
+        }
         Log.Info($"starting the installer of {rel.Version}");
         // /passive: progress only, no questions (the folder page is for a fresh install); the MSI quits this app
         Process.Start(new ProcessStartInfo("msiexec.exe", $"/i \"{path}\" /passive") { UseShellExecute = false });
     }
 
     /// <summary>Downloads the release's MSI into <paramref name="dir"/> and verifies it; returns its path. It is
-    /// written as &lt;name&gt;.part and gets its name only once size and SHA-256 match, so a stalled, cut or wrong
-    /// download leaves nothing behind. A download that brings no data for <paramref name="stall"/> is given up:
+    /// written as &lt;name&gt;.part and gets its name only once size, SHA-256 and the minisign
+    /// <paramref name="signature"/> by <paramref name="key"/> match, so a stalled, cut, wrong or unsigned download
+    /// leaves nothing behind. A download that brings no data for <paramref name="stall"/> is given up:
     /// HttpClient.Timeout covers only the headers once the body is streamed.</summary>
-    internal static async Task<string> DownloadAsync(HttpClient http, Release rel, string dir, TimeSpan stall)
+    internal static async Task<string> DownloadAsync(HttpClient http, Release rel, string dir, TimeSpan stall,
+                                                     string signature, Minisign.PublicKey key)
     {
         var path = Path.Combine(dir, rel.MsiName);
         var part = path + ".part";
@@ -206,6 +232,11 @@ public sealed class Updater : IDisposable
                 if (hash != rel.Sha256)
                     throw new InvalidOperationException("the download does not match the release's SHA-256");
             }
+            string? bad;
+            await using (var f = File.OpenRead(part))
+                bad = Minisign.Verify(f, signature, key);
+            if (bad is not null)
+                throw new InvalidOperationException($"signature: {bad} – the update is refused");
             File.Move(part, path, overwrite: true);
             return path;
         }

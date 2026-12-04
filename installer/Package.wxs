@@ -1,17 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  recordingz: per-user MSI, no admin rights. With SuiteDir (stage-suite.ps1) it is the whole suite: next to the recording
-  app the review window (recordingz-review.exe), uv.exe and transcribe\ (the transcribe part, the Python project); the window
-  builds the Python environment from them on its first start (%LOCALAPPDATA%\recordingz\env, outside this folder, so an
-  update keeps it and the window only refreshes it). Without SuiteDir: the recording app alone, as before.
+  recordingz: per-machine MSI (Program Files, for every user of the PC; installs and updates ask for admin rights, UAC).
+  With SuiteDir (stage-suite.ps1) it is the whole suite: next to the recording app the review window
+  (recordingz-review.exe), uv.exe and transcribe\ (the transcribe part, the Python project); the window builds the
+  Python environment from them on its first start (%LOCALAPPDATA%\recordingz\env, per user and outside this folder, so
+  an update keeps it and the window only refreshes it). Without SuiteDir: the recording app alone.
 
-  It installs into %LOCALAPPDATA%\Programs\recordingz (the same
-  folder as the manual install before, so an upgrade replaces it in place), a Start menu shortcut and a Startup
-  shortcut (autostart at login). A newer MSI upgrades an older one.
+  It installs into Program Files\recordingz, Start menu shortcuts and a Startup shortcut (autostart at login) for all
+  users. A newer MSI upgrades an older one. Up to 2.0.13 the MSI was per-user (%LOCALAPPDATA%\Programs\recordingz): a
+  per-machine MSI cannot upgrade that, so the recording app removes such an old install of its user on its first start
+  (App/PerUserInstall.cs).
 
-  Before the files are replaced a running app is asked to quit (quit.request next to the exe, see App/QuitRequest.cs).
-  The app refuses during a recording; the install then stops with an error and can be run again after the meeting.
-  After the install the app is started again (LAUNCHAPP=0 to skip).
+  Before the files are replaced a running app is asked to quit: quit.request in %ProgramData%\recordingz (writable by
+  every user: the request reaches the app of each signed-in user; App/QuitRequest.cs), next to the exe for an old
+  per-user install. The app refuses during a recording; the install then stops with an error and can be run again
+  after the meeting. After the install the app is started again for the installing user (LAUNCHAPP=0 to skip).
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
 
@@ -19,7 +22,7 @@
            Manufacturer="drzdez"
            Version="$(ProductVersion)"
            UpgradeCode="6f1d2c3e-8a4b-4e57-9a0c-2b7d5e1f3a91"
-           Scope="perUser"
+           Scope="perMachine"
            Compressed="yes">
 
     <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
@@ -27,23 +30,29 @@
 
     <Property Id="ARPURLINFOABOUT" Value="https://github.com/drzdez/recordingz" />
     <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="ARPNOREPAIR" Value="1" />
     <Property Id="LAUNCHAPP" Value="1" />
 
-    <!-- a plain per-user package has no per-user Program Files: %LOCALAPPDATA%\Programs explicitly -->
-    <StandardDirectory Id="LocalAppDataFolder">
-      <Directory Id="ProgramsFolder" Name="Programs">
-        <Directory Id="INSTALLFOLDER" Name="recordingz">
-          <Directory Id="TRANSCRIBEFOLDER" Name="transcribe" />
-          <Directory Id="FFMPEGFOLDER" Name="ffmpeg" />
-        </Directory>
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="recordingz">
+        <Directory Id="TRANSCRIBEFOLDER" Name="transcribe" />
+        <Directory Id="FFMPEGFOLDER" Name="ffmpeg" />
       </Directory>
     </StandardDirectory>
 
-    <!-- The recordings folder, asked on the folder page (FolderUI.wxs). Default: the folder the app last used
-         (OutDirCurrent, written by the app), else %USERPROFILE%\meetings – in the profile, so always writable without
-         admin rights. Placed under the profile here only to have a Directory row; the value comes from SetProperty.
-         The app writes the choice into the shared TOML (Config/InstallerFolder.cs). The saved folder is used only on
-         a fresh install: a bad value there (another drive, error 1606) must never block an upgrade or uninstall. -->
+    <!-- %ProgramData%\recordingz: the installer's quit request for the apps of all signed-in users. Users may create
+         and delete files there (the folder is not inherited from ProgramData, where a file of one user cannot be
+         removed by another). -->
+    <StandardDirectory Id="CommonAppDataFolder">
+      <Directory Id="SHAREDFOLDER" Name="recordingz" />
+    </StandardDirectory>
+
+    <!-- The recordings folder of the installing user, asked on the folder page (FolderUI.wxs). Default: the folder
+         the app last used (OutDirCurrent, written by the app), else %USERPROFILE%\meetings – in the profile, so
+         always writable. Placed under the profile here only to have a Directory row; the value comes from
+         SetProperty. The app writes the choice into the shared TOML (Config/InstallerFolder.cs); another user of the
+         PC gets the default until they pick a folder in Nastavení. The saved folder is used only on a fresh install:
+         a bad value there (another drive, error 1606) must never block an upgrade or uninstall. -->
     <StandardDirectory Id="PersonalFolder">
       <Directory Id="OUTDIR" Name="meetings" />
     </StandardDirectory>
@@ -60,14 +69,21 @@
     <ComponentGroup Id="App" Directory="INSTALLFOLDER">
       <Component Id="Exe">
         <File Id="AppExe" Source="$(PublishDir)\recordingz-capture.exe" KeyPath="yes" />
-        <!-- leftovers of the framework-dependent manual install (dlls, json, pdb) next to the single-file exe -->
-        <RemoveFile Id="OldDlls" Name="*.dll" On="install" />
-        <RemoveFile Id="OldJson" Name="*.json" On="install" />
-        <RemoveFile Id="OldPdb" Name="*.pdb" On="install" />
         <RemoveFile Id="QuitRequest" Name="quit.request" On="both" />
         <RemoveFolder Id="RemoveInstallFolder" On="uninstall" />
       </Component>
     </ComponentGroup>
+
+    <Component Id="SharedFolder" Directory="SHAREDFOLDER" Guid="b8e4f1a2-6c3d-4f5e-9a7b-1d2c3e4f5a6b">
+      <CreateFolder>
+        <!-- SYSTEM and Administrators full control, Users modify (create and delete the request) -->
+        <PermissionEx Sddl="D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;BU)" />
+      </CreateFolder>
+      <RemoveFile Id="SharedQuitRequest" Name="quit.request" On="both" />
+      <RemoveFolder Id="RemoveSharedFolder" On="uninstall" />
+      <RegistryValue Root="HKLM" Key="Software\recordingz\installer" Name="SharedFolder" Type="integer" Value="1"
+                     KeyPath="yes" />
+    </Component>
 
 <?ifdef SuiteDir?>
     <ComponentGroup Id="Suite" Directory="INSTALLFOLDER">
@@ -100,7 +116,8 @@
       </Component>
     </StandardDirectory>
 
-    <!-- the same name as the shortcut of the manual install, so it is replaced and not doubled -->
+    <!-- the Startup folder of all users: every user of the PC records. The shortcuts' key paths stay in HKCU like
+         Tauri's template: ICE38/43/57 take the Start menu and Startup folders for the user profile. -->
     <StandardDirectory Id="StartupFolder">
       <Component Id="AutostartShortcut">
         <Shortcut Id="Autostart" Name="recordingz - capture" Target="[INSTALLFOLDER]recordingz-capture.exe"
@@ -111,16 +128,19 @@
     </StandardDirectory>
 
     <!-- Only on a fresh install: an upgrade skips the folder page and must not hand the app a default that would
-         replace the folder set in Nastavení. Uninstall leaves the folder unless it is empty. -->
-    <Component Id="RecordingsFolder" Directory="OUTDIR" Guid="3c9a7e52-1d4f-4b8e-a6f0-5e2b9d7c4a18"
+         replace the folder set in Nastavení. Uninstall leaves the folder unless it is empty. A new GUID: the per-user
+         MSI up to 2.0.13 had its own component here, and the two contexts must not share one. -->
+    <Component Id="RecordingsFolder" Directory="OUTDIR" Guid="5d7e9b31-2a4c-4f86-b1e3-7c9a0d2f4e65"
                Condition="NOT WIX_UPGRADE_DETECTED">
       <CreateFolder />
+      <RemoveFolder Id="RemoveOutDirIfEmpty" On="uninstall" />
       <RegistryValue Root="HKCU" Key="Software\recordingz\capture" Name="OutDir" Type="string" Value="[OUTDIR]"
                      KeyPath="yes" />
     </Component>
 
     <Feature Id="Main">
       <ComponentGroupRef Id="App" />
+      <ComponentRef Id="SharedFolder" />
       <ComponentRef Id="RecordingsFolder" />
       <ComponentRef Id="StartMenuShortcut" />
       <ComponentRef Id="AutostartShortcut" />
@@ -130,16 +150,20 @@
 <?endif?>
     </Feature>
 
-    <!-- Ask a running app to quit and wait for it (90 s: a finishing recording writes its mix first). Runs
-         whatever version is installed, also the capture app of teamsrec 1.x in its own folder (the suite was called
-         teamsrec until 2.0). No square brackets in the
-         script: MSI would read them as property references. A Property, not SetProperty: a custom action's
-         target is limited to 255 characters, a property value is not; WixQuietExec formats it at run time. -->
-    <Property Id="WixQuietExecCmdLine" Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command &quot;function running($n, $exe) { @(Get-Process $n -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe }).Count -gt 0 }; function quit($d, $n) { $exe = Join-Path $d ($n + '.exe'); $req = Join-Path $d 'quit.request'; if (running $n $exe) { New-Item -ItemType File -Force -Path $req | Out-Null; $t = 0; while ((running $n $exe) -and $t -lt 90) { Start-Sleep -Seconds 1; $t++ }; Remove-Item -Force -ErrorAction SilentlyContinue -Path $req; if (running $n $exe) { exit 1 } } }; quit '[INSTALLFOLDER]' 'recordingz-capture'; quit '[LocalAppDataFolder]Programs\teamsrec-capture' 'teamsrec-capture'; exit 0&quot;" />
+    <!-- Ask the running apps to quit and wait for them (90 s: a finishing recording writes its mix first): the
+         per-machine app of every signed-in user (request in %ProgramData%\recordingz; another user's process shows
+         no path to this user, so a nameless one counts as running too), the per-user app up to 2.0.13 of this user
+         (request next to its exe) and the capture app of teamsrec 1.x (the suite was called teamsrec until 2.0).
+         Runs as the user, before the files are checked. No square brackets in the script: MSI would read them as
+         property references. A Property, not SetProperty: a custom action's target is limited to 255 characters, a
+         property value is not; WixQuietExec formats it at run time. -->
+    <Property Id="WixQuietExecCmdLine" Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command &quot;function running($n, $exe, $others) { @(Get-Process $n -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe -or ($others -and -not $_.Path) }).Count -gt 0 }; function quit($d, $n, $r, $others) { $exe = Join-Path $d ($n + '.exe'); $req = Join-Path $r 'quit.request'; if (running $n $exe $others) { New-Item -ItemType Directory -Force -Path $r | Out-Null; New-Item -ItemType File -Force -Path $req | Out-Null; $t = 0; while ((running $n $exe $others) -and $t -lt 90) { Start-Sleep -Seconds 1; $t++ }; Remove-Item -Force -ErrorAction SilentlyContinue -Path $req; if (running $n $exe $others) { exit 1 } } }; quit '[INSTALLFOLDER]' 'recordingz-capture' '[CommonAppDataFolder]recordingz' $true; quit '[LocalAppDataFolder]Programs\recordingz' 'recordingz-capture' '[LocalAppDataFolder]Programs\recordingz' $false; quit '[LocalAppDataFolder]Programs\teamsrec-capture' 'teamsrec-capture' '[LocalAppDataFolder]Programs\teamsrec-capture' $false; exit 0&quot;" />
     <CustomAction Id="QuitRunningApp" BinaryRef="Wix4UtilCA_X64" DllEntry="WixQuietExec" Execute="immediate"
                   Return="check" />
 
-    <CustomAction Id="LaunchApp" Directory="INSTALLFOLDER" ExeCommand="&quot;[INSTALLFOLDER]recordingz-capture.exe&quot;"
+    <!-- through Explorer, so the app runs as the signed-in user without the installer's admin rights -->
+    <CustomAction Id="LaunchApp" Directory="INSTALLFOLDER"
+                  ExeCommand="&quot;[WindowsFolder]explorer.exe&quot; &quot;[INSTALLFOLDER]recordingz-capture.exe&quot;"
                   Return="asyncNoWait" Impersonate="yes" />
 
     <InstallExecuteSequence>

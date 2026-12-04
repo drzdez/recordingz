@@ -831,3 +831,30 @@ def test_failure_hint_and_clear_only_the_same_job(tmp_path, monkeypatch):
     assert views.read_failure(rec)["text"] == "Ollama is not running", "another job's success leaves it"
     views.clear_failure(rec, "process")
     assert views.read_failure(rec) is None, "the whole processing redoes the minutes too"
+
+
+def test_failure_without_credit_and_minutes_only(tmp_path, monkeypatch):
+    # 2026-12-03: the transcript went through, the minutes failed on an Anthropic account without credit, and the
+    # banner offered nothing but Skrýt
+    from recordingz import settings
+    from recordingz.web import views
+    from test_settings import FakeVault
+    monkeypatch.setattr(settings, "_keyring", lambda: FakeVault())
+    rec = Recording.load(_make_recording(tmp_path))
+    text = ("část se nepodařila – zápis se nepodařil: Error code: 400 - {'type': 'error', 'error': {'type': "
+            "'invalid_request_error', 'message': 'Your credit balance is too low to access the Anthropic API.'}}")
+    hint = views.failure_hint(text)
+    assert hint["credit"] and hint["text"].startswith("Anthropic nemá na účtu kredit") and "key" not in hint
+    assert "platform.claude.com" in hint["text"]
+    assert views.failure_hint("Error code: 429 - insufficient_quota (OpenAI)")["text"].startswith("OpenAI nemá")
+    views.write_failure(rec, "process", text)
+    f = views.read_failure(rec)
+    assert f["minutes"], "only the minutes failed: writing them again is the fix"
+    views.clear_failure(rec, "voices")
+    assert views.read_failure(rec), "another job leaves it"
+    views.clear_failure(rec, "summarize-as")
+    assert views.read_failure(rec) is None, "new minutes clear a processing's minutes-only failure"
+    views.write_failure(rec, "process", "ElevenLabs 401: unauthorized")
+    assert not views.read_failure(rec)["minutes"]
+    views.clear_failure(rec, "summary")
+    assert views.read_failure(rec), "minutes do not clear a failed transcript"
