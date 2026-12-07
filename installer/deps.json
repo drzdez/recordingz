@@ -3,37 +3,37 @@
   "mirror": "https://github.com/drzdez/recordingz/releases/latest/download/",
   "deps": {
     "uv": {
-      "version": "0.12.9",
+      "version": "0.13.13",
       "files": [
         {
           "role": "bin",
-          "asset": "dep-uv-0.12.9-x86_64-pc-windows-msvc.zip",
-          "url": "https://github.com/astral-sh/uv/releases/download/0.12.9/uv-x86_64-pc-windows-msvc.zip",
-          "sha256": "ddbfcee1ac615a0499f6aa97b5ec8ebdf3ee4a7714a48055ec2ba0030e3cf810"
+          "asset": "dep-uv-0.13.13-x86_64-pc-windows-msvc.zip",
+          "url": "https://github.com/astral-sh/uv/releases/download/0.13.13/uv-x86_64-pc-windows-msvc.zip",
+          "sha256": "b656d0fee47bfac6d2656743c74131b248aaadcfa7359fa0b0c05b07d8ed576a"
         }
       ]
     },
     "ffmpeg": {
-      "version": "n9.0.2-57-gd838f9f9ae",
-      "build": "autobuild-2026-11-12-15-40",
+      "version": "n9.1-12-g79619c55e3",
+      "build": "autobuild-2026-12-07-13-42",
       "files": [
         {
           "role": "bin",
-          "asset": "dep-ffmpeg-autobuild-2026-11-12-15-40-n9.0.2-57-gd838f9f9ae-win64-gpl-shared-9.0.zip",
-          "url": "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-12-15-40/ffmpeg-n9.0.2-57-gd838f9f9ae-win64-gpl-shared-9.0.zip",
-          "sha256": "87a17e366ceb90219e292128b4b23bcf9a929109639b23f5c45040848c87ced4"
+          "asset": "dep-ffmpeg-autobuild-2026-12-07-13-42-n9.1-12-g79619c55e3-win64-gpl-shared-9.1.zip",
+          "url": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-07-13-42/ffmpeg-n9.1-12-g79619c55e3-win64-gpl-shared-9.1.zip",
+          "sha256": "e4ef450ba028007f3d688ebe7af327ba60d2e9904519a33654e811f3e00fc27a"
         },
         {
           "role": "source",
-          "asset": "dep-ffmpeg-source-d838f9f9aeb0e09b4d068e2af20a46a12640696f.tar.gz",
-          "url": "https://github.com/FFmpeg/FFmpeg/archive/d838f9f9aeb0e09b4d068e2af20a46a12640696f.tar.gz",
-          "sha256": "479396204090c378cc2d181fef5355a1da64c5903e29a7fda687960101e70df9"
+          "asset": "dep-ffmpeg-source-79619c55e3882426a7e511c5e41186c4ba3b2e12.tar.gz",
+          "url": "https://github.com/FFmpeg/FFmpeg/archive/79619c55e3882426a7e511c5e41186c4ba3b2e12.tar.gz",
+          "sha256": "f8d84595ab9117ba4f2042218aedc86bd6866ec57b66267d5a52005db5fc96d6"
         },
         {
           "role": "build-scripts",
-          "asset": "dep-ffmpeg-build-scripts-c9fe5114060e507409f7ee07edfd82efaf25d767.tar.gz",
-          "url": "https://github.com/BtbN/FFmpeg-Builds/archive/c9fe5114060e507409f7ee07edfd82efaf25d767.tar.gz",
-          "sha256": "fb708487f587ffbf6c80c8d34fe0f96f7da8a1f88b8b6b5d1b27d91715fa2595"
+          "asset": "dep-ffmpeg-build-scripts-451e14d68f79cb7aa7916ff7f50961fc306ffb1f.tar.gz",
+          "url": "https://github.com/BtbN/FFmpeg-Builds/archive/451e14d68f79cb7aa7916ff7f50961fc306ffb1f.tar.gz",
+          "sha256": "5be93bc3eb7be9bb2000ef2094dc53ac0e05232bae72e26bab094549b3b52c54"
         }
       ]
     }
